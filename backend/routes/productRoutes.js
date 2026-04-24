@@ -1,4 +1,3 @@
-// routes/productRoutes.js
 import express from 'express';
 const router = express.Router();
 
@@ -12,23 +11,112 @@ import {
   createReviewForProduct,
   getProductReviews,
   deleteReview,
-  getSingleProductReviews
+  getSingleProductReviews,
+  getSupplierProducts,
+  updateSupplierProduct,
+  markOutOfStock
 } from '../controller/productController.js';
 
 import { verifyUserAuth, rolebasedAccess } from '../middlewear/userAuth.js';
 
 
-router.post('/addproduct',verifyUserAuth,rolebasedAccess('admin'), createProduct);
-router.put('/createReviewForProduct', verifyUserAuth, createReviewForProduct);
+// ================= PUBLIC ROUTES =================
 
-router.get('/getProductReviews',verifyUserAuth,rolebasedAccess('admin'),getProductReviews)
-router.delete('/deleteReview/:productId/:reviewId',verifyUserAuth,rolebasedAccess('admin'),deleteReview)
-router.get('/getSingleProductReviews/:id',verifyUserAuth,rolebasedAccess('admin'), getSingleProductReviews);
+// get all products
+router.get('/products', getAllProduct);
 
-router.get('/getAdminProducts',verifyUserAuth,rolebasedAccess('admin'), getAdminProducts);
-router.get('/getAllProduct',getAllProduct);
+// get single product
+router.get('/products/:id', getproductdetails);
 
-router.put('/updateproduct/:id',verifyUserAuth,rolebasedAccess('admin'),updateproduct);
-router.delete('/deleteproduct/:id',verifyUserAuth,rolebasedAccess('admin'),deleteproduct)
-router.get('/getproductdetails/:id',getproductdetails)
+
+// ================= USER ROUTES =================
+
+// add review
+router.put('/review', verifyUserAuth, createReviewForProduct);
+
+
+// ================= ADMIN ROUTES =================
+
+router.post(
+  '/admin/product',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  createProduct
+);
+
+router.get(
+  '/admin/products',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  getAdminProducts
+);
+
+router.put(
+  '/admin/product/:id',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  updateproduct
+);
+
+router.delete(
+  '/admin/product/:id',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  deleteproduct
+);
+
+// reviews (admin)
+router.get(
+  '/admin/reviews',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  getProductReviews
+);
+
+router.get(
+  '/admin/reviews/:id',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  getSingleProductReviews
+);
+
+router.delete(
+  '/admin/review/:productId/:reviewId',
+  verifyUserAuth,
+  rolebasedAccess('admin'),
+  deleteReview
+);
+
+
+// ================= SUPPLIER ROUTES =================
+
+router.post(
+  '/supplier/product',
+  verifyUserAuth,
+  rolebasedAccess('supplier'),
+  createProduct
+);
+
+router.get(
+  '/supplier/products',
+  verifyUserAuth,
+  rolebasedAccess('supplier'),
+  getSupplierProducts
+);
+
+router.put(
+  '/supplier/product/:id',
+  verifyUserAuth,
+  rolebasedAccess('supplier'),
+  updateSupplierProduct
+);
+
+router.put(
+  '/supplier/product/outofstock/:id',
+  verifyUserAuth,
+  rolebasedAccess('supplier'),
+  markOutOfStock
+);
+
+
 export default router;

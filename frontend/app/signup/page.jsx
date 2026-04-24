@@ -1,29 +1,37 @@
 'use client'
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { IconEyeOff, IconCheck, IconEye, IconLoader3 } from '@tabler/icons-react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import { useDispatch, useSelector } from 'react-redux';
-import { register } from '../features/user/userSlice';
+import { register, removeError, removeSuccess } from '../features/user/userSlice';
 import { toast } from 'react-toastify';
 import { useRouter } from 'next/navigation';
 
+
+// ✅ Validation
 const signupSchema = Yup.object().shape({
   name: Yup.string().required('Please enter name'),
   email: Yup.string().email('Invalid email').required('Please enter a valid email'),
-  password: Yup.string().required('Please enter a strong password'),
+  password: Yup.string().min(6, 'Minimum 6 characters').required('Please enter a password'),
   confirmPassword: Yup.string()
     .required('Please confirm your password')
-    .oneOf([Yup.ref('password'), null], 'Passwords must match'),
+    .oneOf([Yup.ref('password')], 'Passwords must match'),
 });
 
+
 const RegisterUser = () => {
+
   const router = useRouter();
+  const dispatch = useDispatch();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const { error, success, loading } = useSelector((state) => state.user);
-  const dispatch = useDispatch();
+
 
   const signupForm = useFormik({
     initialValues: {
@@ -33,46 +41,71 @@ const RegisterUser = () => {
       confirmPassword: '',
       image: '',
     },
+
     validationSchema: signupSchema,
-    onSubmit: async (values) => {
+
+    onSubmit: (values) => {
       const dataToSend = {
         name: values.name,
         email: values.email,
         password: values.password,
         avatar: values.image,
       };
+
       dispatch(register(dataToSend));
     },
   });
 
+
+  // ✅ HANDLE RESPONSE
   useEffect(() => {
+
     if (error) {
       toast.error(typeof error === 'string' ? error : error.message || 'Something went wrong');
+      dispatch(removeError()); // 🔥 fix
     }
+
     if (success) {
       toast.success('Registered successfully!');
-      router.push('/');
-      signupForm.resetForm();
-    }
-  }, [error, success]);
 
-  const uploadImage = async (e) => {
+      signupForm.resetForm();
+
+      dispatch(removeSuccess()); // 🔥 prevent repeat
+
+      // 🔥 better UX
+      router.push('/login');
+    }
+
+  }, [error, success, dispatch, router]);
+
+
+  // ✅ IMAGE UPLOAD
+  const uploadImage = (e) => {
+
     const file = e.target.files[0];
+
+    if (!file) return;
+
     const reader = new FileReader();
+
     reader.readAsDataURL(file);
+
     reader.onloadend = () => {
       signupForm.setFieldValue('image', reader.result);
-      toast.success('Profile image ready for upload');
     };
+
     reader.onerror = () => {
-      toast.error('Image upload failed, please try again.');
+      toast.error('Image upload failed');
     };
   };
 
+
   return (
-    <div className="min-h-screen flex justify-center items-center px-4">
-      <div className="w-full max-w-md px-6 py-6 rounded-2xl shadow-2xl bg-gray-50">
-        {/* Profile Image Upload */}
+    <div className="min-h-screen flex justify-center items-center px-4 bg-gray-100">
+
+      <div className="w-full max-w-md px-6 py-6 rounded-2xl shadow-2xl bg-white">
+
+        {/* PROFILE IMAGE */}
         <div className="text-center mb-4">
           <label
             htmlFor="image"
@@ -81,112 +114,113 @@ const RegisterUser = () => {
             <img
               src={signupForm.values.image || '/images/assest/signin.png'}
               alt="Profile"
-              className="w-full h-full object-cover group-hover:brightness-75 transition duration-300"
+              className="w-full h-full object-cover"
             />
-            <input type="file" id="image" accept="image/*" className="hidden" onChange={uploadImage} />
+            <input
+              type="file"
+              id="image"
+              accept="image/*"
+              className="hidden"
+              onChange={uploadImage}
+            />
           </label>
         </div>
 
-        {/* Form */}
+        {/* FORM */}
         <form className="space-y-4" onSubmit={signupForm.handleSubmit}>
-          {/* Name */}
+
+          {/* NAME */}
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
-              Full Name
-            </label>
+            <label className="block text-sm mb-1">Full Name</label>
             <input
               type="text"
-              id="name"
               name="name"
               onChange={signupForm.handleChange}
               value={signupForm.values.name}
-              className="w-full px-3 py-2 rounded-md border focus:ring-2 focus:ring-gray-600"
+              className="w-full px-3 py-2 border rounded-md"
             />
             {signupForm.touched.name && signupForm.errors.name && (
-              <p className="text-xs text-red-600 mt-1">{signupForm.errors.name}</p>
+              <p className="text-xs text-red-600">{signupForm.errors.name}</p>
             )}
           </div>
 
-          {/* Email */}
+          {/* EMAIL */}
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-              Email Address
-            </label>
+            <label className="block text-sm mb-1">Email</label>
             <input
               type="email"
-              id="email"
               name="email"
               onChange={signupForm.handleChange}
               value={signupForm.values.email}
-              className="w-full px-3 py-2 rounded-md border focus:ring-2 focus:ring-gray-600"
+              className="w-full px-3 py-2 border rounded-md"
             />
             {signupForm.touched.email && signupForm.errors.email && (
-              <p className="text-xs text-red-600 mt-1">{signupForm.errors.email}</p>
+              <p className="text-xs text-red-600">{signupForm.errors.email}</p>
             )}
           </div>
 
-          {/* Password */}
+          {/* PASSWORD */}
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
-              Password
-            </label>
+            <label className="block text-sm mb-1">Password</label>
+
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
-                id="password"
                 name="password"
                 onChange={signupForm.handleChange}
                 value={signupForm.values.password}
-                className="w-full px-3 py-2 rounded-md border focus:ring-2 focus:ring-gray-600"
+                className="w-full px-3 py-2 border rounded-md"
               />
-              <div
-                className="absolute inset-y-0 right-3 flex items-center text-gray-500 cursor-pointer"
+
+              <span
                 onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
               >
                 {showPassword ? <IconEye size={20} /> : <IconEyeOff size={20} />}
-              </div>
+              </span>
             </div>
+
             {signupForm.touched.password && signupForm.errors.password && (
-              <p className="text-xs text-red-600 mt-1">{signupForm.errors.password}</p>
+              <p className="text-xs text-red-600">{signupForm.errors.password}</p>
             )}
           </div>
 
-          {/* Confirm Password */}
+          {/* CONFIRM PASSWORD */}
           <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
-              Confirm Password
-            </label>
+            <label className="block text-sm mb-1">Confirm Password</label>
+
             <div className="relative">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
-                id="confirmPassword"
                 name="confirmPassword"
                 onChange={signupForm.handleChange}
                 value={signupForm.values.confirmPassword}
-                className="w-full px-3 py-2 rounded-md border focus:ring-2 focus:ring-gray-600"
+                className="w-full px-3 py-2 border rounded-md"
               />
-              <div
-                className="absolute inset-y-0 right-3 flex items-center text-gray-500 cursor-pointer"
+
+              <span
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
               >
                 {showConfirmPassword ? <IconEye size={18} /> : <IconEyeOff size={18} />}
-              </div>
+              </span>
             </div>
+
             {signupForm.touched.confirmPassword && signupForm.errors.confirmPassword && (
-              <p className="text-xs text-red-600 mt-1">{signupForm.errors.confirmPassword}</p>
+              <p className="text-xs text-red-600">{signupForm.errors.confirmPassword}</p>
             )}
           </div>
 
-          {/* Submit Button */}
+          {/* BUTTON */}
           <button
             type="submit"
-            disabled={signupForm.isSubmitting || loading}
-            className="w-full py-3 px-4 bg-gray-700 text-white rounded-lg hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-600 flex items-center justify-center gap-2"
+            disabled={loading}
+            className="w-full py-3 bg-gray-800 text-white rounded-md flex justify-center items-center gap-2"
           >
-            {signupForm.isSubmitting || loading ? (
+            {loading ? (
               <>
                 <IconLoader3 className="animate-spin" />
-                Submitting...
+                Creating...
               </>
             ) : (
               <>
@@ -196,13 +230,14 @@ const RegisterUser = () => {
             )}
           </button>
 
-          {/* Redirect */}
-          <p className="text-sm text-center mt-3 text-gray-600">
+          {/* REDIRECT */}
+          <p className="text-center text-sm mt-3">
             Already have an account?
-            <Link href="/login" className="text-gray-800 ml-1 hover:underline font-medium">
+            <Link href="/login" className="text-blue-600 ml-1">
               Sign In
             </Link>
           </p>
+
         </form>
       </div>
     </div>

@@ -1,65 +1,69 @@
 import handleasyncError from '../middlewear/handleasyncError.js';
 import Model from '../model/productmodel.js';
-
 import APIFunctionality from '../utils/apiFunctionality.js';
-import User from '../model/usermodel.js';
 import cloudinaryModule from 'cloudinary';
 import HandleError from '../utils/handleError.js';
 
 const cloudinary = cloudinaryModule.v2;
 
-// Create product
+
+// ================= CREATE PRODUCT =================
 const createProduct = handleasyncError(async (req, res) => {
-  let image = []
+  let image = [];
+
   if (typeof req.body.image === 'string') {
-    image.push(req.body.image)
+    image.push(req.body.image);
   } else {
-    image = req.body.image
+    image = req.body.image;
   }
-  const imagelinks = []
+
+  const imagelinks = [];
+
   for (let i = 0; i < image.length; i++) {
     const result = await cloudinary.uploader.upload(image[i], {
       folder: 'products'
-    })
+    });
+
     imagelinks.push({
       public_id: result.public_id,
       url: result.secure_url
-    })
+    });
   }
-  req.body.image = imagelinks
 
+  req.body.image = imagelinks;
 
-
+  // 🔑 Important (works for admin + supplier both)
   req.body.user = req.user.id;
+
   const product = await new Model(req.body).save();
-  res.status(200).json(product);
+
+  res.status(200).json({
+    success: true,
+    product
+  });
 });
 
-// Get all products with pagination and filters
+
+// ================= GET ALL PRODUCTS =================
 const getAllProduct = handleasyncError(async (req, res, next) => {
   const resultPerPage = 3;
 
-  // Initialize API features with search and filter
   const apiFeature = new APIFunctionality(Model.find(), req.query)
     .search()
-    .filter()
-   
+    .filter();
 
-  // Count total products matching filters
   const filterQuery = apiFeature.query.clone();
   const productcount = await filterQuery.countDocuments();
-  const totalpages = Math.ceil(productcount / resultPerPage) || 1; // prevent division by 0
 
-  // Page validation
+  const totalpages = Math.ceil(productcount / resultPerPage) || 1;
   const page = Number(req.query.page) || 1;
-  if (totalpages > 0 && page > totalpages) {
+
+  if (page > totalpages) {
     return next(new HandleError("This page does not exist", 400));
   }
 
-  // Pagination
   apiFeature.pagination(resultPerPage);
 
-  // Execute query
   const product = await apiFeature.query;
 
   res.status(200).json({
@@ -73,231 +77,297 @@ const getAllProduct = handleasyncError(async (req, res, next) => {
 });
 
 
-// Update product
+// ================= UPDATE PRODUCT (ADMIN) =================
 const updateproduct = handleasyncError(async (req, res, next) => {
-  let product = await Model.findById(req.params.id)
+  let product = await Model.findById(req.params.id);
 
   if (!product) {
-    return next(new HandleError("Product not found", 500));
+    return next(new HandleError("Product not found", 404));
   }
-  let images = []
+
+  let images = [];
+
   if (typeof req.body.image === 'string') {
-    images.push(req.body.image)
+    images.push(req.body.image);
   } else if (Array.isArray(req.body.image)) {
-    images = req.body.image
+    images = req.body.image;
   }
+
   if (images.length > 0) {
     for (let i = 0; i < product.image.length; i++) {
-      await cloudinary.uploader.destroy(product.image[i].public_id)
+      await cloudinary.uploader.destroy(product.image[i].public_id);
     }
-    const imagelinks = []
+
+    const imagelinks = [];
+
     for (let i = 0; i < images.length; i++) {
       const result = await cloudinary.uploader.upload(images[i], {
         folder: 'products'
-      })
+      });
+
       imagelinks.push({
         public_id: result.public_id,
         url: result.secure_url
-      })
+      });
     }
 
-    req.body.image = imagelinks
+    req.body.image = imagelinks;
   }
 
-  const updatedproduct = await Model.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-    runValidators: true,
-  });
+  const updatedproduct = await Model.findByIdAndUpdate(
+    req.params.id,
+    req.body,
+    { new: true, runValidators: true }
+  );
 
-  res.status(200).json({ message: "Product updated", updatedproduct });
+  res.status(200).json({
+    success: true,
+    updatedproduct
+  });
 });
 
-// Delete product
+
+// ================= DELETE PRODUCT =================
 const deleteproduct = handleasyncError(async (req, res, next) => {
+
+  // 🚫 Supplier cannot delete
+  if (req.user.role === "supplier") {
+    return next(new HandleError("Suppliers cannot delete products", 403));
+  }
+
   const product = await Model.findByIdAndDelete(req.params.id);
 
   if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
 
-    return next(new HandleError("Product not found", 500));
-  }
   for (let i = 0; i < product.image.length; i++) {
-    await cloudinary.uploader.destroy(product.image[i].public_id)
+    await cloudinary.uploader.destroy(product.image[i].public_id);
   }
-  res.status(200).json({ message: "Product deleted successfully", product });
+
+  res.status(200).json({
+    success: true,
+    message: "Product deleted successfully"
+  });
 });
 
-// Get single product details
+
+// ================= PRODUCT DETAILS =================
 const getproductdetails = handleasyncError(async (req, res, next) => {
   const product = await Model.findById(req.params.id);
-  if (!product) {
-    return next(new HandleError("Product not found", 500));
-  }
-  res.status(200).json({ success: true, product });
-});
 
-// Create or update review
-const createReviewForProduct = handleasyncError(async (req, res, next) => {
-  const { rating, comment, productId } = req.body;
-
-  console.log("Creating review for product:", productId, "Rating:", rating, "Comment:", comment);
-  console.log("User ID:", req.user?._id, "User Name:", req.user?.name);
-  console.log("req.body:", req.body);
-
-  if (!rating || !comment || !productId) {
-    return next(new HandleError("Rating, comment, and productId are required", 400));
-  }
-
-  const ratingNum = Number(rating);
-  if (isNaN(ratingNum) || ratingNum < 1 || ratingNum > 5) {
-    return next(new HandleError("Rating must be a number between 1 and 5", 400));
-  }
-
-  const product = await Model.findById(productId);
   if (!product) {
     return next(new HandleError("Product not found", 404));
   }
 
-  // Construct the review
-  const review = {
-    user: req.user._id,
-    name: req.user.name,
-    rating: ratingNum,
-    comment,
-  };
-
-  // Check if the user has already reviewed
-  const reviewExists = product.reviews.find(
-    (r) => r.user.toString() === req.user._id.toString()
-  );
-
-  if (reviewExists) {
-    // Update existing review
-    product.reviews.forEach((r) => {
-      if (r.user.toString() === req.user._id.toString()) {
-        r.rating = ratingNum;
-        r.comment = comment;
-      }
-    });
-  } else {
-    // Add new review
-    product.reviews.push(review);
-  }
-
-  product.numOfReviews = product.reviews.length;
-  product.ratings =
-    product.reviews.reduce((sum, r) => sum + r.rating, 0) / product.numOfReviews;
-
-  // ✅ Correct save on the document, not on the model class
-  await product.save({ validateBeforeSave: false });
-
   res.status(200).json({
     success: true,
-    message: "Review added successfully",
-    product,
+    product
   });
 });
 
 
-// Get all reviews of a product
-const getProductReviews = handleasyncError(async (req, res, next) => {
-  const products = await Model.find();
-  if (!products || products.length === 0) {
-    return next(new HandleError("No products found", 404));
-  }
+// ================= SUPPLIER: GET OWN PRODUCTS =================
+const getSupplierProducts = handleasyncError(async (req, res) => {
+  const products = await Model.find({ user: req.user._id });
 
-  const reviews = products.flatMap(product => {
-    return (product.reviews || []).map(review => ({
-      ...review.toObject(),
-      productName: product.name,
-      productImage: product.image,
-      totalReview: product.numOfReviews,
-      productId: product._id
-    }));
-  });
-
-  res.status(200).json({
-    success: true,
-    reviews,
-  });
-});
-
-// Get all reviews of a single product
-const getSingleProductReviews = handleasyncError(async (req, res, next) => {
-  const product = await Model.findById(req.params.id);
-  if (!product) {
-    return next(new HandleError("Product not found", 404));
-  }
-
-  const review = product.reviews.map(review => ({
-    ...review.toObject(),
-    productName: product.name,
-    productImage: product.image,
-    productId: product._id,
-  }));
-
-  res.status(200).json({
-    success: true,
-    review,
-  });
-});
-
-
-// Delete a review
-const deleteReview = handleasyncError(async (req, res, next) => {
-  const { productId, reviewId } = req.params;
-
-  if (!productId || !reviewId) {
-    return next(new HandleError("Product ID and Review ID are required", 400));
-  }
-
-  const product = await Model.findById(productId);
-  if (!product) {
-    return next(new HandleError("Product not found", 400));
-  }
-
-  const reviews = product.reviews.filter(
-    (review) => review._id.toString() !== reviewId.toString()
-  );
-
-  const ratings = reviews.length > 0
-    ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
-    : 0;
-
-  const numOfReviews = reviews.length;
-
-  product.reviews = reviews;
-  product.ratings = ratings;
-  product.numOfReviews = numOfReviews;
-  await product.save();
-
-  res.status(200).json({
-    success: true,
-    message: "Review deleted successfully",
-    deletedReviewId: reviewId
-  });
-});
-
-
-
-// Get all products for admin
-const getAdminProducts = handleasyncError(async (req, res, next) => {
-  const products = await Model.find();
   res.status(200).json({
     success: true,
     products,
   });
 });
 
+
+// ================= SUPPLIER: UPDATE OWN PRODUCT =================
+const updateSupplierProduct = handleasyncError(async (req, res, next) => {
+  let product = await Model.findById(req.params.id);
+
+  if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
+
+  // 🔐 ownership check
+  if (product.user.toString() !== req.user._id.toString()) {
+    return next(new HandleError("You can only edit your own product", 403));
+  }
+
+  const updatedproduct = await Model.findByIdAndUpdate(
+    req.params.id,
+    req.body,
+    { new: true, runValidators: true }
+  );
+
+  res.status(200).json({
+    success: true,
+    updatedproduct,
+  });
+});
+
+
+// ================= SUPPLIER: OUT OF STOCK =================
+const markOutOfStock = handleasyncError(async (req, res, next) => {
+  const product = await Model.findById(req.params.id);
+
+  if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
+
+  if (product.user.toString() !== req.user._id.toString()) {
+    return next(new HandleError("Not your product", 403));
+  }
+
+  product.stock = 0;
+  await product.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Product marked as out of stock",
+    product,
+  });
+});
+
+
+
+const createReviewForProduct = handleasyncError(async (req, res, next) => {
+  const { rating, comment, productId } = req.body;
+
+  const product = await Model.findById(productId);
+
+  if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
+
+  const review = {
+    user: req.user._id,
+    name: req.user.name,
+    rating: Number(rating),
+    comment,
+  };
+
+  const isReviewed = product.reviews.find(
+    (rev) => rev.user.toString() === req.user._id.toString()
+  );
+
+  if (isReviewed) {
+    product.reviews.forEach((rev) => {
+      if (rev.user.toString() === req.user._id.toString()) {
+        rev.rating = rating;
+        rev.comment = comment;
+      }
+    });
+  } else {
+    product.reviews.push(review);
+  }
+
+  product.numOfReviews = product.reviews.length;
+
+  product.ratings =
+    product.reviews.reduce((acc, item) => item.rating + acc, 0) /
+    product.reviews.length;
+
+  await product.save();
+
+  res.status(200).json({ success: true });
+});
+
+
+const getProductReviews = handleasyncError(async (req, res) => {
+  const products = await Model.find();
+
+  const reviews = products.flatMap(product =>
+    product.reviews.map(r => ({
+      ...r.toObject(),
+      productId: product._id,
+      productName: product.name
+    }))
+  );
+
+  res.status(200).json({ success: true, reviews });
+});
+
+const getSingleProductReviews = handleasyncError(async (req, res, next) => {
+  const product = await Model.findById(req.params.id);
+
+  if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
+
+  res.status(200).json({
+    success: true,
+    reviews: product.reviews
+  });
+});
+
+const deleteReview = handleasyncError(async (req, res, next) => {
+  const { productId, reviewId } = req.params;
+
+  const product = await Model.findById(productId);
+
+  if (!product) {
+    return next(new HandleError("Product not found", 404));
+  }
+
+  product.reviews = product.reviews.filter(
+    (rev) => rev._id.toString() !== reviewId
+  );
+
+  product.numOfReviews = product.reviews.length;
+
+  product.ratings =
+    product.reviews.length > 0
+      ? product.reviews.reduce((acc, item) => acc + item.rating, 0) /
+        product.reviews.length
+      : 0;
+
+  await product.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Review deleted"
+  });
+});
+
+// const getAdminProducts = handleasyncError(async (req, res) => {
+//   const products = await Model.find();
+
+//   res.status(200).json({
+//     success: true,
+//     products,
+//   });
+// });
+
+// ================= ADMIN: GET ALL PRODUCTS =================
+const getAdminProducts = handleasyncError(async (req, res) => {
+  const products = await Model.find();
+
+  res.status(200).json({
+    success: true,
+    products,
+  });
+});
+
+
+
+
+// ================= EXPORT =================
 export {
   createProduct,
   getAllProduct,
   updateproduct,
   deleteproduct,
   getproductdetails,
+
+  // 🔥 ADD THIS (YOU MISSED IT)
   getAdminProducts,
+
+  // 🔥 ADD REVIEW SYSTEM
   createReviewForProduct,
   getProductReviews,
   deleteReview,
-  getSingleProductReviews
-};
+  getSingleProductReviews,
 
+  // supplier
+  getSupplierProducts,
+  updateSupplierProduct,
+  markOutOfStock
+};

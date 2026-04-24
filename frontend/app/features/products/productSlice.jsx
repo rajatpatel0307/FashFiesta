@@ -1,63 +1,130 @@
-// --- src/app/features/products/productSlice.js ---
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
 
+axios.defaults.withCredentials = true;
+
 const BASE_URL = 'http://localhost:5000/api/product';
 
-// Fetch product list with optional filters
-export const getproduct = createAsyncThunk(
-    "product/getproduct",
-    async ({ keyword = "", page = 1, category = "" }, { rejectWithValue }) => {
-        try {
-            const queryParams = new URLSearchParams();
-            if (keyword) queryParams.append("keyword", keyword);
-            if (category) queryParams.append("category", category);
-            queryParams.append("page", page);
 
-            const { data } = await axios.get(`${BASE_URL}/getAllProduct?${queryParams.toString()}`);
-            return data;
-        } catch (error) {
-            return rejectWithValue(error.response?.data?.message || "An error occurred");
-        }
-    }
-);
-
-
-
-// Fetch product details
-export const getproductDetails = createAsyncThunk(
-  'product/getproductDetails',
-  async (id, thunkAPI) => {
+// ================= CREATE PRODUCT (SUPPLIER + ADMIN) =================
+export const createProduct = createAsyncThunk(
+  "product/createProduct",
+  async (productData, { rejectWithValue }) => {
     try {
-      const { data } = await axios.get(`${BASE_URL}/getproductdetails/${id}`);
+      const { data } = await axios.post(
+        `${BASE_URL}/supplier/product`, // ✅ supplier route
+        productData
+      );
+
       return data;
+
     } catch (error) {
-      return thunkAPI.rejectWithValue(error.response?.data?.message || 'An error occurred');
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to create product"
+      );
     }
   }
 );
 
-// Create product review
+export const getSupplierProducts = createAsyncThunk(
+  "product/getSupplierProducts",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(
+        "http://localhost:5000/api/product/supplier/products"
+      );
+      return data.products;
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.message);
+    }
+  }
+);
+
+export const markOutOfStock = createAsyncThunk(
+  "product/markOutOfStock",
+  async (id, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.put(
+        `http://localhost:5000/api/product/supplier/product/outofstock/${id}`
+      );
+      return data.product;
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.message);
+    }
+  }
+);
+
+
+
+
+// ================= GET PRODUCTS =================
+export const getproduct = createAsyncThunk(
+  "product/getproduct",
+  async ({ keyword = "", page = 1, category = "" }, { rejectWithValue }) => {
+    try {
+      const queryParams = new URLSearchParams();
+
+      if (keyword) queryParams.append("keyword", keyword);
+      if (category) queryParams.append("category", category);
+      queryParams.append("page", page);
+
+      const { data } = await axios.get(
+        `${BASE_URL}/products?${queryParams.toString()}`
+      );
+
+      return data;
+
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to fetch products"
+      );
+    }
+  }
+);
+
+
+// ================= PRODUCT DETAILS =================
+export const getproductDetails = createAsyncThunk(
+  'product/getproductDetails',
+  async (id, thunkAPI) => {
+    try {
+      const { data } = await axios.get(`${BASE_URL}/products/${id}`);
+      return data;
+
+    } catch (error) {
+      return thunkAPI.rejectWithValue(
+        error.response?.data?.message || 'Failed to fetch product details'
+      );
+    }
+  }
+);
+
+
+// ================= CREATE REVIEW =================
 export const createReview = createAsyncThunk(
   'product/createReview',
   async ({ rating, comment, productId }, { rejectWithValue }) => {
     try {
       const { data } = await axios.put(
-        `${BASE_URL}/createReviewForProduct`,
-        { rating, comment, productId },
-        { withCredentials: true }
+        `${BASE_URL}/review`,
+        { rating, comment, productId }
       );
+
       return data;
+
     } catch (error) {
       return rejectWithValue(
-        error.response?.data?.message || 'An error occurred while adding your review'
+        error.response?.data?.message || 'Error adding review'
       );
     }
   }
 );
 
+
+// ================= SLICE =================
 const ProductSlice = createSlice({
   name: 'product',
+
   initialState: {
     product: [],
     productDetails: null,
@@ -66,55 +133,88 @@ const ProductSlice = createSlice({
     error: null,
     resultPerPage: 0,
     totalpages: 0,
+
+    // 🔥 create product
+    createLoading: false,
+    createSuccess: false,
+
     reviewLoading: false,
     reviewSuccess: false,
-
   },
+
   reducers: {
     removeError: (state) => {
       state.error = null;
     },
     removeSuccess: (state) => {
       state.reviewSuccess = false;
+      state.createSuccess = false;
     },
   },
+
   extraReducers: (builder) => {
     builder
-      // Product List
+
+      // ===== CREATE PRODUCT =====
+      .addCase(createProduct.pending, (state) => {
+        state.createLoading = true;
+      })
+      .addCase(createProduct.fulfilled, (state) => {
+        state.createLoading = false;
+        state.createSuccess = true;
+      })
+      .addCase(createProduct.rejected, (state, action) => {
+        state.createLoading = false;
+        state.error = action.payload;
+      })
+
+      .addCase(getSupplierProducts.fulfilled, (state, action) => {
+        state.product = action.payload;
+      })
+
+      .addCase(markOutOfStock.fulfilled, (state, action) => {
+        const updated = action.payload;
+
+        state.product = state.product.map(p =>
+          p._id === updated._id ? updated : p
+        );
+      })
+
+
+      // ===== PRODUCT LIST =====
       .addCase(getproduct.pending, (state) => {
         state.loading = true;
-        state.error = null;
       })
       .addCase(getproduct.fulfilled, (state, action) => {
         state.loading = false;
         state.product = action.payload.product || [];
-        state.productCount = action.payload.productCount || 0;
+        state.productCount = action.payload.productcount || 0;
         state.resultPerPage = action.payload.resultPerPage || 0;
         state.totalpages = action.payload.totalpages || 0;
       })
       .addCase(getproduct.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload || 'Something went wrong';
+        state.error = action.payload;
       })
 
-      // Product Details
+
+      // ===== PRODUCT DETAILS =====
       .addCase(getproductDetails.pending, (state) => {
         state.loading = true;
-        state.error = null;
       })
       .addCase(getproductDetails.fulfilled, (state, action) => {
         state.loading = false;
-        state.productDetails = action.payload.product || null;
+        state.productDetails = action.payload.product;
       })
       .addCase(getproductDetails.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload || 'Something went wrong';
+        state.error = action.payload;
       })
 
-      // Create Review
+
+      // ===== REVIEW =====
       .addCase(createReview.pending, (state) => {
         state.reviewLoading = true;
-        state.error = null;
       })
       .addCase(createReview.fulfilled, (state) => {
         state.reviewLoading = false;
@@ -122,7 +222,7 @@ const ProductSlice = createSlice({
       })
       .addCase(createReview.rejected, (state, action) => {
         state.reviewLoading = false;
-        state.error = action.payload || 'Something went wrong';
+        state.error = action.payload;
       });
   },
 });

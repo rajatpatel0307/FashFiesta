@@ -48,21 +48,21 @@ const Navbar = () => {
     }
   }, [error, dispatch]);
 
-//   const handleSearchSubmit = (e) => {
-//     e.preventDefault();
-//     const query = searchQuery.trim();
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    const query = searchQuery.trim();
 
-//     const params = new URLSearchParams(window.location.search);
-//     const category = params.get('category') || '';
+    const params = new URLSearchParams(window.location.search);
+    const category = params.get('category') || '';
 
-//     const searchParams = new URLSearchParams();
-//     if (query) searchParams.set('keyword', query);
-//     if (category) searchParams.set('category', category);
+    const searchParams = new URLSearchParams();
+    if (query) searchParams.set('keyword', query);
+    if (category) searchParams.set('category', category);
 
-//     router.push(`/products?${searchParams.toString()}`);
-//     setSearchQuery('');
-//     setIsMenuOpen(false);
-// };
+    router.push(`/products?${searchParams.toString()}`);
+    setSearchQuery('');
+    setIsMenuOpen(false);
+};
 
 
   const handleLogout = async () => {

@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import User from "../model/usermodel.js";
 
 
-// Middleware to verify JWT token and attach user to request
+// ================= VERIFY USER =================
 const verifyUserAuth = handleasyncError(async (req, res, next) => {
   const { token } = req.cookies;
 
@@ -21,16 +21,36 @@ const verifyUserAuth = handleasyncError(async (req, res, next) => {
   }
 });
 
-// Role-based access middleware
+
+// ================= ROLE BASED =================
 const rolebasedAccess = (...roles) => {
   return (req, res, next) => {
+
     if (!roles.includes(req.user.role)) {
-      return next(
-        new HandleError(`Role '${req.user.role}' is not allowed to access this resource`, 403)
-      );
+      return next(new HandleError(`Role '${req.user.role}' not allowed`, 403));
     }
+
+    // 🔥 supplier approval check
+    if (req.user.role === "supplier" && !req.user.isApprovedSupplier) {
+      return next(new HandleError("Supplier not approved yet", 403));
+    }
+
     next();
   };
 };
 
-export { verifyUserAuth, rolebasedAccess };
+
+// ================= SUPPLIER CHECK =================
+const isSupplier = (req, res, next) => {
+  if (req.user.role !== "supplier") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied. Supplier only."
+    });
+  }
+  next();
+};
+
+
+// ✅ EXPORT (ES MODULE STYLE ONLY)
+export { verifyUserAuth, rolebasedAccess, isSupplier };

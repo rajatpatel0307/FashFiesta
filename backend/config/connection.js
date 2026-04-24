@@ -1,25 +1,13 @@
 import mongoose from 'mongoose';
-import dotenv from 'dotenv';
 
-
-   
-      dotenv.config({ path: "config" });
-   
-   
-
-
-
-
-const connectDb=()=>{
+const connectDb = () => {
     mongoose.connect(process.env.MONGO_URI)
-    .then((result) => {
-        console.log("db conneted");
-        
-    }).catch((err) => {
-        console.log(err.message);
-        
+    .then(() => {
+        console.log("✅ DB connected");
+    })
+    .catch((err) => {
+        console.log("❌ DB error:", err.message);
     });
-}
+};
+
 export default connectDb;
-
-
